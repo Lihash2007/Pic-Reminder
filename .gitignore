@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+gumroad-release/*.exe
+gumroad-release/*.msi
+gumroad-release/*.zip
+gumroad-release/*.dmg
+.DS_Store
+Thumbs.db
