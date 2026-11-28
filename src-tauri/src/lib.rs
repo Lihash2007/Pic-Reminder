@@ -111,8 +111,17 @@ fn ocr_full_screen(source_path: String) -> Result<String, String> {
 fn show_window(app: tauri::AppHandle, label: String) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.unminimize();
-        win.show().map_err(|e| e.to_string())?;
-        win.set_focus().map_err(|e| e.to_string())?;
+        if label == "hover-alert" {
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_visible_on_all_workspaces(true);
+            win.show().map_err(|e| e.to_string())?;
+        } else if label == "widget" {
+            let _ = win.set_visible_on_all_workspaces(true);
+            win.show().map_err(|e| e.to_string())?;
+        } else {
+            win.show().map_err(|e| e.to_string())?;
+            win.set_focus().map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
@@ -129,6 +138,7 @@ fn hide_window(app: tauri::AppHandle, label: String) -> Result<(), String> {
 fn set_widget_fixed_mode(app: tauri::AppHandle, fixed: bool) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("widget") {
         // Fixed to home screen = sits at normal desktop level (not always-on-top) & locked size
+        let _ = win.set_visible_on_all_workspaces(true);
         win.set_always_on_top(!fixed).map_err(|e| e.to_string())?;
         win.set_resizable(!fixed).map_err(|e| e.to_string())?;
     }
@@ -140,33 +150,42 @@ fn position_hover_window(app: tauri::AppHandle, position: String) -> Result<(), 
     let Some(win) = app.get_webview_window("hover-alert") else {
         return Ok(());
     };
-    let monitor = win
-        .current_monitor()
-        .map_err(|e| e.to_string())?
-        .or_else(|| app.primary_monitor().ok().flatten());
+    let monitor = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| win.current_monitor().ok().flatten());
 
     if let Some(mon) = monitor {
+        let pos = mon.position();
         let size = mon.size();
         let win_size = win.outer_size().unwrap_or(tauri::PhysicalSize {
-            width: 440,
-            height: 270,
+            width: 380,
+            height: 175,
         });
         let margin = 28i32;
+        #[cfg(target_os = "macos")]
+        let top_inset = 44i32;
+        #[cfg(not(target_os = "macos"))]
+        let top_inset = 16i32;
+
+        let ox = pos.x;
+        let oy = pos.y;
         let sw = size.width as i32;
         let sh = size.height as i32;
         let ww = win_size.width as i32;
         let wh = win_size.height as i32;
 
         let (x, y) = match position.as_str() {
-            "top-center" => ((sw - ww) / 2, 16),
-            "top-left" => (margin, margin),
-            "bottom-right" => (sw - ww - margin, sh - wh - margin - 40),
-            "bottom-left" => (margin, sh - wh - margin - 40),
-            "center" => ((sw - ww) / 2, (sh - wh) / 2),
-            _ => (sw - ww - margin, margin), // top-right
+            "top-center" => (ox + (sw - ww) / 2, oy + top_inset),
+            "top-left" => (ox + margin, oy + top_inset),
+            "bottom-right" => (ox + sw - ww - margin, oy + sh - wh - margin - 40),
+            "bottom-left" => (ox + margin, oy + sh - wh - margin - 40),
+            "center" => (ox + (sw - ww) / 2, oy + (sh - wh) / 2),
+            _ => (ox + sw - ww - margin, oy + top_inset), // top-right
         };
 
-        let _ = win.set_position(PhysicalPosition::new(x.max(0), y.max(0)));
+        let _ = win.set_position(PhysicalPosition::new(x, y));
     }
     Ok(())
 }
